@@ -1,0 +1,382 @@
+<!--
+  PRÁCTICO COMMAND SIMULATOR — Spanish driving-exam examiner voice drill
+  Loaded with Jeffrey's command deck. Front = spoken Spanish (TTS), back =
+  the action, with the phonetic "Say" gloss as a pronunciation reference.
+
+  TO EDIT: change the COMMANDS array below. Each entry:
+  { es: spoken Spanish, say: phonetic gloss, en: the action, cat: category }.
+  Categories are defined in CATS.
+
+  Best voices: open in Chrome (Google espanol de Espana) or download and run
+  locally. The artifact sandbox may offer fewer/poorer voices.
+-->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root{
+    --bg:#0c1015; --panel:#141a22; --panel2:#1b232d; --line:#26303b;
+    --ink:#e8eef4; --mut:#8b97a6; --amber:#f2a900; --amber-dim:#7a5a00;
+    --go:#46c265; --again:#e0654f; --hold:#5aa9e6;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    --sans:"Inter",system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+  .wrap{max-width:760px;margin:0 auto;padding:22px 18px 60px}
+  header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:18px;flex-wrap:wrap}
+  h1{font-size:15px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;margin:0;color:var(--ink)}
+  h1 .sub{display:block;font-size:11px;font-weight:500;letter-spacing:.06em;color:var(--mut);text-transform:none;margin-top:3px}
+  .modeswitch{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+  .modeswitch button{background:transparent;border:0;color:var(--mut);font:inherit;font-size:12px;font-weight:600;letter-spacing:.04em;padding:8px 16px;cursor:pointer}
+  .modeswitch button[aria-pressed="true"]{background:var(--amber);color:#1a1300}
+  .hud{position:relative;background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:16px;padding:34px 26px 28px;min-height:188px;display:flex;flex-direction:column;justify-content:center;overflow:hidden}
+  .hud::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:100%;background:linear-gradient(90deg,transparent,var(--amber),transparent);opacity:0;transition:opacity .25s}
+  .hud.speaking::after{opacity:1;animation:sweep 1.4s linear infinite}
+  @keyframes sweep{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+  .telltale{position:absolute;top:16px;right:18px;display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:10px;letter-spacing:.12em;color:var(--mut);text-transform:uppercase}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--line)}
+  .hud.speaking .dot{background:var(--amber);box-shadow:0 0 0 0 var(--amber);animation:pulse 1s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(242,169,0,.5)}70%{box-shadow:0 0 0 9px rgba(242,169,0,0)}100%{box-shadow:0 0 0 0 rgba(242,169,0,0)}}
+  .cmd{font-size:clamp(22px,5.2vw,30px);font-weight:700;line-height:1.22;letter-spacing:-.01em}
+  .meta{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--amber);margin-bottom:12px}
+  .reveal{margin-top:16px;padding-top:16px;border-top:1px dashed var(--line)}
+  .reveal .en{font-size:17px;color:var(--ink);font-weight:600}
+  .reveal .do{font-family:var(--mono);font-size:13px;color:var(--mut);margin-top:7px;letter-spacing:.02em}
+  .reveal.hidden{display:none}
+  .placeholder{color:var(--mut);font-weight:500;font-size:16px}
+  .row{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+  button.btn{flex:1;min-width:120px;background:var(--panel);border:1px solid var(--line);color:var(--ink);font:inherit;font-weight:600;font-size:14px;padding:13px;border-radius:11px;cursor:pointer;transition:.12s}
+  button.btn:hover{border-color:var(--amber);color:var(--amber)}
+  button.btn.primary{background:var(--amber);border-color:var(--amber);color:#1a1300}
+  button.btn.primary:hover{filter:brightness(1.07);color:#1a1300}
+  button.btn:disabled{opacity:.4;cursor:not-allowed}
+  .grade{display:flex;gap:10px;margin-top:12px}
+  .grade button{flex:1;border:1px solid var(--line);background:var(--panel);font:inherit;font-weight:600;font-size:13px;padding:12px;border-radius:11px;cursor:pointer}
+  .grade .g-again:hover{border-color:var(--again);color:var(--again)}
+  .grade .g-ok:hover{border-color:var(--hold);color:var(--hold)}
+  .grade .g-easy:hover{border-color:var(--go);color:var(--go)}
+  .grade small{display:block;font-weight:500;font-size:10px;color:var(--mut);margin-top:3px;letter-spacing:.03em}
+  .controls{margin-top:22px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+  .ctl-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:9px 0;border-bottom:1px solid var(--line)}
+  .ctl-row:last-child{border-bottom:0}
+  .ctl-row label{font-size:12px;color:var(--mut);min-width:96px;letter-spacing:.03em}
+  select,input[type=range]{accent-color:var(--amber)}
+  select{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:inherit;font-size:13px;flex:1;min-width:140px}
+  input[type=range]{flex:1;min-width:120px}
+  .rate-val{font-family:var(--mono);font-size:12px;color:var(--amber);min-width:34px;text-align:right}
+  .chips{display:flex;gap:7px;flex-wrap:wrap;flex:1}
+  .chip{font-size:11px;font-weight:600;letter-spacing:.02em;padding:6px 11px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--mut);cursor:pointer}
+  .chip[aria-pressed="true"]{background:var(--amber-dim);border-color:var(--amber);color:var(--amber)}
+  .toggle{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;color:var(--mut)}
+  .toggle input{accent-color:var(--amber);width:16px;height:16px}
+  .examfield{min-height:120px;display:flex;flex-direction:column;justify-content:center;gap:8px}
+  .examline{font-size:17px;font-weight:600;opacity:.35;transition:.2s}
+  .examline.live{opacity:1;color:var(--amber)}
+  .examline.done{opacity:.55}
+  footer{margin-top:18px;text-align:center;font-size:11px;color:var(--mut);line-height:1.6}
+  .stat{font-family:var(--mono);color:var(--mut);font-size:11px}
+  a{color:var(--amber)}
+  @media (prefers-reduced-motion:reduce){.hud.speaking::after{animation:none;opacity:1}.dot,.hud.speaking .dot{animation:none}}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Examinador<span class="sub">DGT practico - command drill</span></h1>
+    <div class="modeswitch" role="group" aria-label="Mode">
+      <button id="mPractice" aria-pressed="true">Practica</button>
+      <button id="mExam" aria-pressed="false">Examen</button>
+    </div>
+  </header>
+
+  <section id="practice">
+    <div class="hud" id="hud">
+      <span class="telltale"><span class="dot"></span><span id="ttlabel">listo</span></span>
+      <div class="meta" id="cmdCat">-</div>
+      <div class="cmd" id="cmdEs"><span class="placeholder">Pulsa <strong>Escuchar</strong> para empezar.</span></div>
+      <div class="reveal hidden" id="reveal">
+        <div class="en" id="cmdEn"></div>
+        <div class="do" id="cmdDo"></div>
+      </div>
+    </div>
+    <div class="row">
+      <button class="btn primary" id="listen">&#9654; Escuchar</button>
+      <button class="btn" id="repeat" disabled>&#8635; Repetir</button>
+      <button class="btn" id="show" disabled>Mostrar accion</button>
+    </div>
+    <div class="ctl-row" style="margin-top:12px;border:1px solid var(--line);border-radius:11px;padding:10px 14px">
+      <label class="toggle"><input type="checkbox" id="forced"> Respuesta forzada</label>
+      <input type="range" id="forceSecs" min="2" max="6" step="1" value="4" style="max-width:120px">
+      <span class="rate-val" id="forceVal">4s</span>
+      <span id="count" style="margin-left:auto;font-family:var(--mono);font-size:24px;font-weight:700;color:var(--amber);min-width:30px;text-align:right"></span>
+    </div>
+    <div class="grade" id="gradeRow" style="display:none">
+      <button class="g-again" data-g="again">Otra vez<small>aparece pronto</small></button>
+      <button class="g-ok" data-g="ok">Bien<small>normal</small></button>
+      <button class="g-easy" data-g="easy">Dominado<small>aparece menos</small></button>
+    </div>
+  </section>
+
+  <section id="exam" style="display:none">
+    <div class="hud">
+      <span class="telltale"><span class="dot"></span><span id="ttlabel2">recorrido</span></span>
+      <div class="meta">Examen continuo - <span id="examCount">8</span> ordenes</div>
+      <div class="examfield" id="examField">
+        <span class="placeholder">Una secuencia continua de ordenes, como en el coche. Conduce mentalmente cada una.</span>
+      </div>
+    </div>
+    <div class="row">
+      <button class="btn primary" id="runExam">&#9654; Iniciar recorrido</button>
+      <button class="btn" id="stopExam" disabled>&#9632; Parar</button>
+    </div>
+    <div class="controls">
+      <div class="ctl-row">
+        <label for="examLen">Ordenes</label>
+        <input type="range" id="examLen" min="4" max="16" value="8">
+        <span class="rate-val" id="examLenVal">8</span>
+      </div>
+      <div class="ctl-row">
+        <label for="gap">Pausa entre ordenes</label>
+        <input type="range" id="gap" min="2" max="9" step="1" value="5">
+        <span class="rate-val" id="gapVal">5s</span>
+      </div>
+      <div class="ctl-row">
+        <label class="toggle"><input type="checkbox" id="examReveal"> Mostrar la accion al final</label>
+      </div>
+    </div>
+  </section>
+
+  <div class="controls">
+    <div class="ctl-row">
+      <label for="voice">Voz</label>
+      <select id="voice"></select>
+    </div>
+    <div class="ctl-row">
+      <label for="rate">Velocidad</label>
+      <input type="range" id="rate" min="0.7" max="1.3" step="0.05" value="1">
+      <span class="rate-val" id="rateVal">1.0x</span>
+    </div>
+    <div class="ctl-row">
+      <label>Categorias</label>
+      <div class="chips" id="chips"></div>
+    </div>
+  </div>
+
+  <footer>
+    <span class="stat" id="stat"></span><br>
+    Phrasing is representative - examiners vary by person and region. Trust your instructor over this.<br>
+    <a href="#" id="resetBtn">Reiniciar progreso</a>
+  </footer>
+</div>
+
+<script>
+/* ----------------------------- DECK (Jeffrey's) ----------------------------- */
+const CATS = {
+  inicio:"Arrancar", nav:"Direccion", rot:"Rotondas",
+  lane:"Carriles", seg:"Velocidad", fin:"Parar", man:"Maniobras", exam:"Del examinador"
+};
+const COMMANDS = [
+  {cat:"inicio", es:"Arranque el motor.", say:"a-RRAN-ke el mo-TOR", en:"Start the engine."},
+  {cat:"inicio", es:"Ponga el vehiculo en marcha.", say:"PON-ga el be-EE-koo-lo en MAR-cha", en:"Get moving."},
+  {cat:"inicio", es:"Incorporese a la circulacion.", say:"een-kor-PO-re-se a la theer-koo-la-THYON", en:"Merge into traffic."},
+  {cat:"inicio", es:"Vamos a empezar.", say:"BA-mos a em-pe-THAR", en:"We're starting."},
+
+  {cat:"nav", es:"Siga recto.", say:"SEE-ga REK-to", en:"Continue straight."},
+  {cat:"nav", es:"Continue de frente.", say:"kon-tee-NOO-e de FREN-te", en:"Keep straight ahead."},
+  {cat:"nav", es:"Gire a la derecha.", say:"HEE-re a la de-RE-cha", en:"Turn right."},
+  {cat:"nav", es:"Gire a la izquierda.", say:"HEE-re a la eeth-KYER-da", en:"Turn left."},
+  {cat:"nav", es:"Tome la primera a la derecha.", say:"TO-me la pree-ME-ra a la de-RE-cha", en:"Take the first right."},
+  {cat:"nav", es:"En la proxima calle, gire.", say:"en la PROK-see-ma KA-ye, HEE-re", en:"Turn at the next street."},
+  {cat:"nav", es:"En el semaforo, a la izquierda.", say:"en el se-MA-fo-ro, a la eeth-KYER-da", en:"Left at the light."},
+  {cat:"nav", es:"Dirijase hacia el centro.", say:"dee-REE-ha-se A-thya el THEN-tro", en:"Head toward (a named place)."},
+
+  {cat:"rot", es:"En la rotonda, tome la segunda salida.", say:"en la ro-TON-da, TO-me la se-GOON-da sa-LEE-da", en:"Second exit off the roundabout."},
+  {cat:"rot", es:"Salga de la rotonda.", say:"SAL-ga de la ro-TON-da", en:"Exit the roundabout."},
+
+  {cat:"lane", es:"Mantengase en su carril.", say:"man-TEN-ga-se en soo ka-RREEL", en:"Hold your lane."},
+  {cat:"lane", es:"Cambie de carril.", say:"KAM-bye de ka-RREEL", en:"Change lanes."},
+  {cat:"lane", es:"Quedese en el carril derecho.", say:"KE-de-se en el ka-RREEL de-RE-cho", en:"Stay in the right lane."},
+  {cat:"lane", es:"Ponga el intermitente.", say:"PON-ga el een-ter-mee-TEN-te", en:"Signal."},
+  {cat:"lane", es:"Senalice.", say:"se-nya-LEE-the", en:"Signal."},
+
+  {cat:"seg", es:"Reduzca la velocidad.", say:"re-DOOTH-ka la be-lo-thee-DAD", en:"Slow down."},
+  {cat:"seg", es:"Mas despacio.", say:"mas des-PA-thyo", en:"Slower."},
+  {cat:"seg", es:"Acelere un poco.", say:"a-the-LE-re oon PO-ko", en:"Speed up a bit."},
+  {cat:"seg", es:"Mantenga la distancia.", say:"man-TEN-ga la dees-TAN-thya", en:"Keep your distance."},
+  {cat:"seg", es:"Ceda el paso.", say:"THE-da el PA-so", en:"Give way."},
+
+  {cat:"fin", es:"Pare.", say:"PA-re", en:"Stop."},
+  {cat:"fin", es:"Detengase.", say:"de-TEN-ga-se", en:"Stop."},
+  {cat:"fin", es:"Pare cuando pueda.", say:"PA-re KWAN-do PWE-da", en:"Stop when you safely can."},
+  {cat:"fin", es:"Pare en un lugar seguro.", say:"PA-re en oon loo-GAR se-GOO-ro", en:"Stop somewhere safe."},
+  {cat:"fin", es:"Arrime el vehiculo a la derecha.", say:"a-RREE-me el be-EE-koo-lo a la de-RE-cha", en:"Pull over to the right."},
+
+  {cat:"man", es:"Aparque aqui.", say:"a-PAR-ke a-KEE", en:"Park here."},
+  {cat:"man", es:"Aparque en linea.", say:"a-PAR-ke en LEE-ne-a", en:"Parallel park."},
+  {cat:"man", es:"Aparque en bateria.", say:"a-PAR-ke en ba-te-REE-a", en:"Bay (perpendicular) park."},
+  {cat:"man", es:"De marcha atras.", say:"de MAR-cha a-TRAS", en:"Reverse."},
+  {cat:"man", es:"Haga un cambio de sentido.", say:"A-ga oon KAM-byo de sen-TEE-do", en:"Make a U-turn."},
+  {cat:"man", es:"Frenada de emergencia.", say:"fre-NA-da de e-mer-HEN-thya", en:"Emergency stop."},
+
+  {cat:"exam", es:"Continue.", say:"kon-tee-NOO-e", en:"Carry on. (no action - keep driving)"},
+  {cat:"exam", es:"Tenga cuidado.", say:"TEN-ga kwee-DA-do", en:"Be careful. (stay alert, don't over-react)"},
+  {cat:"exam", es:"Mire por el retrovisor.", say:"MEE-re por el re-tro-bee-SOR", en:"Check your mirror."},
+  {cat:"exam", es:"Muy bien.", say:"mwee byen", en:"Good / fine. (reassurance - keep going)"},
+  {cat:"exam", es:"Vamos a volver.", say:"BA-mos a bol-BER", en:"Let's head back."}
+];
+
+/* --------------------------- STORAGE (graceful) --------------------------- */
+const mem = {};
+async function sGet(k){ try{ if(window.storage){const r=await window.storage.get(k,false);return r?r.value:null;} }catch(e){} return (k in mem)?mem[k]:null; }
+async function sSet(k,v){ try{ if(window.storage){await window.storage.set(k,v,false);return;} }catch(e){} mem[k]=v; }
+
+/* --------------------------- SRS WEIGHTS --------------------------- */
+let weights = {};
+async function loadWeights(){ const raw=await sGet("weights"); if(raw){try{weights=JSON.parse(raw);}catch(e){weights={};}} }
+async function saveWeights(){ await sSet("weights", JSON.stringify(weights)); }
+function w(i){ return weights[i]==null?2:weights[i]; }
+
+/* --------------------------- STATE --------------------------- */
+let voices=[], chosenVoice=null, rate=1, activeCats=new Set(Object.keys(CATS));
+let current=null, mode="practice", examTimer=null, examStop=false;
+
+/* --------------------------- VOICES --------------------------- */
+function loadVoices(){
+  voices = window.speechSynthesis.getVoices().filter(v=>/es(-|_)/i.test(v.lang));
+  if(voices.length===0){ voices = window.speechSynthesis.getVoices(); }
+  const sel=document.getElementById("voice"); sel.innerHTML="";
+  voices.sort((a,b)=> (/(es-ES|es_ES)/i.test(b.lang)?1:0)-(/(es-ES|es_ES)/i.test(a.lang)?1:0));
+  voices.forEach((v,i)=>{ const o=document.createElement("option"); o.value=i; o.textContent=v.name+" - "+v.lang; sel.appendChild(o); });
+  chosenVoice = voices[0]||null;
+  if(!voices.length){ sel.innerHTML='<option>No hay voces - abre en Chrome o descarga el archivo</option>'; }
+}
+window.speechSynthesis.onvoiceschanged = loadVoices;
+
+function speak(text, onend){
+  window.speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(text);
+  u.lang = (chosenVoice&&chosenVoice.lang) || "es-ES";
+  if(chosenVoice) u.voice=chosenVoice;
+  u.rate=rate; u.pitch=1;
+  if(onend) u.onend=onend;
+  window.speechSynthesis.speak(u);
+  return u;
+}
+
+/* --------------------------- PRACTICE --------------------------- */
+function pool(){ return COMMANDS.map((c,i)=>({c,i})).filter(x=>activeCats.has(x.c.cat)); }
+function pick(){
+  const p=pool(); if(!p.length) return null;
+  const total=p.reduce((s,x)=>s+w(x.i),0);
+  let r=Math.random()*total;
+  for(const x of p){ r-=w(x.i); if(r<=0) return x; }
+  return p[p.length-1];
+}
+const hud=document.getElementById("hud");
+function setSpeaking(on,label){ hud.classList.toggle("speaking",on); document.getElementById("ttlabel").textContent=on?(label||"hablando"):"listo"; }
+
+function newCommand(){
+  clearInterval(countTimer); document.getElementById("count").textContent="";
+  current=pick();
+  if(!current){ document.getElementById("cmdEs").innerHTML='<span class="placeholder">Selecciona al menos una categoria.</span>'; return; }
+  document.getElementById("cmdCat").textContent = CATS[current.c.cat];
+  document.getElementById("cmdEs").textContent = current.c.es;
+  document.getElementById("cmdEn").textContent = current.c.en;
+  document.getElementById("cmdDo").textContent = current.c.say ? "[ "+current.c.say+" ]" : "";
+  document.getElementById("reveal").classList.add("hidden");
+  document.getElementById("gradeRow").style.display="none";
+  document.getElementById("repeat").disabled=false;
+  const forced=document.getElementById("forced").checked;
+  document.getElementById("show").disabled = forced;
+  setSpeaking(true);
+  speak(current.c.es, ()=>{ setSpeaking(false); if(forced) startCountdown(); });
+}
+let countTimer=null;
+function startCountdown(){
+  clearInterval(countTimer);
+  let s=+document.getElementById("forceSecs").value;
+  const el=document.getElementById("count"); el.textContent=s;
+  countTimer=setInterval(()=>{ s--; if(s<=0){ clearInterval(countTimer); el.textContent=""; document.getElementById("show").disabled=false; revealMeaning(); } else { el.textContent=s; } },1000);
+}
+function revealMeaning(){
+  document.getElementById("reveal").classList.remove("hidden");
+  document.getElementById("gradeRow").style.display="flex";
+}
+function grade(g){
+  if(current){
+    const i=current.i; let cw=w(i);
+    if(g==="again") cw=Math.min(6,cw+2);
+    else if(g==="ok") cw=Math.max(1,cw);
+    else if(g==="easy") cw=Math.max(0.5,cw-1.25);
+    weights[i]=cw; saveWeights(); updateStat();
+  }
+  newCommand();
+}
+document.getElementById("listen").onclick=newCommand;
+document.getElementById("repeat").onclick=()=>{ if(current){ setSpeaking(true); speak(current.c.es,()=>setSpeaking(false)); } };
+document.getElementById("show").onclick=revealMeaning;
+document.querySelectorAll(".grade button").forEach(b=> b.onclick=()=>grade(b.dataset.g));
+
+/* --------------------------- EXAM (continuous) --------------------------- */
+const examField=document.getElementById("examField");
+function buildRun(n){ const p=pool(); const out=[]; const used=new Set();
+  while(out.length<n && used.size<p.length){ const x=p[Math.floor(Math.random()*p.length)]; if(used.has(x.i))continue; used.add(x.i); out.push(x); }
+  return out;
+}
+function runExam(){
+  const n=+document.getElementById("examLen").value;
+  const gap=(+document.getElementById("gap").value)*1000;
+  const showT=document.getElementById("examReveal").checked;
+  const run=buildRun(n); examStop=false;
+  document.getElementById("runExam").disabled=true; document.getElementById("stopExam").disabled=false;
+  examField.innerHTML=""; const lines=[];
+  run.forEach(x=>{ const d=document.createElement("div"); d.className="examline"; d.textContent="- "+x.c.es; examField.appendChild(d); lines.push(d); });
+  let idx=0;
+  function step(){
+    if(examStop){ finishExam(); return; }
+    if(idx>=run.length){ if(showT) lines.forEach((d,k)=>{ d.innerHTML="- "+run[k].c.es+'  <span style="color:var(--mut);font-weight:500;font-size:13px">/ '+run[k].c.en+"</span>"; }); finishExam(); return; }
+    lines.forEach((d,k)=>{ d.classList.toggle("live",k===idx); d.classList.toggle("done",k<idx); });
+    hud2(true);
+    speak(run[idx].c.es, ()=>{ hud2(false); idx++; examTimer=setTimeout(step, gap); });
+  }
+  step();
+}
+function hud2(on){ const h=document.querySelectorAll(".hud")[1]; if(h){h.classList.toggle("speaking",on);} document.getElementById("ttlabel2").textContent=on?"hablando":"recorrido"; }
+function finishExam(){ clearTimeout(examTimer); window.speechSynthesis.cancel(); hud2(false); document.getElementById("runExam").disabled=false; document.getElementById("stopExam").disabled=true; }
+document.getElementById("runExam").onclick=runExam;
+document.getElementById("stopExam").onclick=()=>{ examStop=true; finishExam(); };
+
+/* --------------------------- CONTROLS --------------------------- */
+const chipBox=document.getElementById("chips");
+Object.entries(CATS).forEach(([k,label])=>{
+  const b=document.createElement("button"); b.className="chip"; b.textContent=label; b.setAttribute("aria-pressed","true");
+  b.onclick=()=>{ const on=b.getAttribute("aria-pressed")==="true"; if(on&&activeCats.size===1)return; b.setAttribute("aria-pressed",String(!on)); on?activeCats.delete(k):activeCats.add(k); updateStat(); };
+  chipBox.appendChild(b);
+});
+document.getElementById("voice").onchange=e=>{ chosenVoice=voices[+e.target.value]||null; };
+const forceSecs=document.getElementById("forceSecs"), forceVal=document.getElementById("forceVal");
+forceSecs.oninput=()=>{ forceVal.textContent=forceSecs.value+"s"; };
+const rateEl=document.getElementById("rate"), rateVal=document.getElementById("rateVal");
+rateEl.oninput=()=>{ rate=+rateEl.value; rateVal.textContent=rate.toFixed(2).replace(/0$/,"")+"x"; };
+const examLen=document.getElementById("examLen"), examLenVal=document.getElementById("examLenVal"), examCount=document.getElementById("examCount");
+examLen.oninput=()=>{ examLenVal.textContent=examLen.value; examCount.textContent=examLen.value; };
+const gap=document.getElementById("gap"), gapVal=document.getElementById("gapVal");
+gap.oninput=()=>{ gapVal.textContent=gap.value+"s"; };
+function setMode(m){
+  mode=m; const p=m==="practice";
+  document.getElementById("practice").style.display=p?"block":"none";
+  document.getElementById("exam").style.display=p?"none":"block";
+  document.getElementById("mPractice").setAttribute("aria-pressed",String(p));
+  document.getElementById("mExam").setAttribute("aria-pressed",String(!p));
+  window.speechSynthesis.cancel(); finishExam(); setSpeaking(false);
+}
+document.getElementById("mPractice").onclick=()=>setMode("practice");
+document.getElementById("mExam").onclick=()=>setMode("exam");
+function updateStat(){
+  const p=pool(); const weak=p.filter(x=>w(x.i)>=4).length;
+  document.getElementById("stat").textContent=p.length+" ordenes activas - "+weak+' marcadas "otra vez"';
+}
+document.getElementById("resetBtn").onclick=async e=>{ e.preventDefault(); weights={}; await saveWeights(); updateStat(); };
+
+/* --------------------------- INIT --------------------------- */
+(async function(){ await loadWeights(); loadVoices(); updateStat(); setTimeout(loadVoices, 250); })();
+</script>
